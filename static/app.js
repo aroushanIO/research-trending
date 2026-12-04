@@ -22,12 +22,66 @@ const compactDate = value => date(value, { month: 'short', day: 'numeric' });
 const staticMode = document.documentElement.dataset.mode === 'static';
 const basePath = new URL('.', import.meta.url).pathname;
 const savedPath = basePath + (staticMode ? '?view=saved' : 'saved');
+const tutorialsPath = basePath + (staticMode ? '?view=tutorials' : 'tutorials');
 const paperPath = id => basePath + (staticMode ? '?paper=' : 'paper/') + encodeURIComponent(id);
 const arxivUrl = (id, type = 'abs') => 'https://arxiv.org/' + type + '/' + id.split('/').map(encodeURIComponent).join('/');
 const main = document.querySelector('#main');
 const periods = ['daily', 'weekly', 'monthly'];
 const topics = ['All topics', 'Robotics', 'Machine Learning', 'Computer Vision', 'Language Models', 'AI Agents'];
 const PAGE_SIZE = 12;
+const tutorials = [
+  {
+    topic: 'Artificial intelligence',
+    lessons: [
+      {
+        title: 'LLM Course',
+        provider: 'Hugging Face',
+        url: 'https://huggingface.co/learn/llm-course/chapter1/1',
+        description: 'Run a pretrained Transformer on a text classification task and compare how it labels two inputs.',
+      },
+      {
+        title: 'Agents Course',
+        provider: 'Hugging Face',
+        url: 'https://huggingface.co/learn/agents-course/unit0/introduction',
+        description: 'Build a small agent with a tool it can call, then trace when it chooses to use the tool.',
+      },
+    ],
+  },
+  {
+    topic: 'Machine learning',
+    lessons: [
+      {
+        title: 'Machine Learning Crash Course',
+        provider: 'Google',
+        url: 'https://developers.google.com/machine-learning/crash-course',
+        description: 'Start with linear regression and see how a model’s loss changes as its predictions improve.',
+      },
+      {
+        title: 'Getting Started with scikit-learn',
+        provider: 'scikit-learn',
+        url: 'https://scikit-learn.org/stable/getting_started.html',
+        description: 'Fit a classifier, make predictions, and use cross-validation to check how it performs on held-out data.',
+      },
+    ],
+  },
+  {
+    topic: 'Robotics',
+    lessons: [
+      {
+        title: 'ROS 2 Tutorials',
+        provider: 'Open Robotics',
+        url: 'https://docs.ros.org/en/jazzy/Tutorials.html',
+        description: 'Use turtlesim to explore how ROS 2 nodes publish and subscribe to messages without a physical robot.',
+      },
+      {
+        title: 'Modern Robotics',
+        provider: 'Northwestern University',
+        url: 'https://modernrobotics.northwestern.edu/nu-gm-book-resource/',
+        description: 'Work through the forward kinematics examples to predict where a robot arm’s tip will be for a set of joint angles.',
+      },
+    ],
+  },
+];
 const promptWords = new Set(('a an and are about based best can could find for from get give github good i ' +
   'in is like me of on or open please project projects repo repos repositories repository search show source ' +
   'the to tools top use want whats what would with that').split(' '));
@@ -382,6 +436,26 @@ function renderSaved() {
   update();
 }
 
+function renderTutorials() {
+  document.title = 'Tutorials — Trending Paper';
+  main.innerHTML = `<section class="tutorials-page" aria-labelledby="tutorials-heading">
+    <header class="tutorials-intro">
+      <h1 id="tutorials-heading">Tutorials</h1>
+      <p>Practice the ideas behind papers in AI, machine learning, and robotics.</p>
+    </header>
+    ${tutorials.map(({ topic, lessons }, index) => `
+      <section class="tutorial-group" aria-labelledby="tutorial-topic-${index}">
+        <h2 id="tutorial-topic-${index}">${escape(topic)}</h2>
+        <ul class="tutorial-list">${lessons.map(lesson => `
+          <li>
+            <p class="tutorial-provider">${escape(lesson.provider)}</p>
+            <h3><a href="${escape(lesson.url)}" target="_blank" rel="noopener">${escape(lesson.title)} ${icon('external', 16)}</a></h3>
+            <p>${escape(lesson.description)}</p>
+          </li>`).join('')}</ul>
+      </section>`).join('')}
+  </section>`;
+}
+
 async function renderPaper(id, signal) {
   document.title = 'Paper summary — Trending Paper';
   const back = `<a class="back" data-nav href="${feedUrl()}">${icon('back', 16)} Back to rankings</a>`;
@@ -456,9 +530,15 @@ function render() {
   const { signal } = routeController;
   const params = new URLSearchParams(location.search);
   const isSaved = staticMode ? params.get('view') === 'saved' : location.pathname === savedPath;
+  const isTutorials = staticMode ? params.get('view') === 'tutorials'
+    : location.pathname === tutorialsPath || location.pathname === tutorialsPath + '/';
   const paperRoute = basePath + 'paper/';
   const isPaper = staticMode ? params.has('paper') : location.pathname.startsWith(paperRoute);
-  for (const [selector, active] of [['#explore-link', !isSaved && !isPaper], ['#saved-link', isSaved]]) {
+  for (const [selector, active] of [
+    ['#explore-link', !isSaved && !isTutorials && !isPaper],
+    ['#tutorials-link', isTutorials && !isPaper],
+    ['#saved-link', isSaved && !isPaper],
+  ]) {
     const link = document.querySelector(selector);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -471,13 +551,16 @@ function render() {
     } catch {
       main.innerHTML = status('Invalid paper link', 'Open a paper from the rankings.');
     }
+  } else if (isTutorials) {
+    renderTutorials();
   } else if (isSaved) {
     renderSaved();
   } else {
     renderFeed(signal);
   }
 }
+const navigationPaths = { 'saved-link': savedPath, 'tutorials-link': tutorialsPath };
 for (const link of document.querySelectorAll('.topbar a[data-nav], .footer a[data-nav]')) {
-  link.href = link.id === 'saved-link' ? savedPath : basePath;
+  link.href = navigationPaths[link.id] ?? basePath;
 }
 render();

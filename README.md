@@ -2,6 +2,13 @@
 
 Explore daily, weekly, and monthly rankings for AI, machine learning, and robotics papers. Open a paper to read an approximately 500-word summary alongside links to the original arXiv entry and PDF.
 
+## Use the app
+
+1. In **Explore**, select **Daily**, **Weekly**, or **Monthly**, then filter by topic or search by paper title, author, or keyword.
+2. Open a paper to read its summary and follow the arXiv or PDF link. Use the bookmark button to keep it in **Saved** on this device.
+3. Enter a prompt such as `robotics simulation in Python` and select the star beside **Find papers** to see up to three matching public GitHub repositories.
+4. Open **Tutorials** for practical exercises that connect research topics with projects you can try.
+
 ## Run locally
 
 Use Python 3.10 or later. Install Poppler's `pdftotext` for papers available only as PDFs. The app can read arXiv HTML without Poppler.

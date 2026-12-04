@@ -166,13 +166,13 @@ main:focus { outline: none; }
 .secondary { color: var(--text); background: transparent; border-color: var(--border); }
 .secondary:hover { background: var(--surface-hover); }
 
-.reader, .saved-page { padding-top: 42px; }
+.reader, .saved-page, .tutorials-page { padding-top: 42px; }
 .back { display: inline-flex; align-items: center; gap: 7px; color: var(--secondary); font-size: 13px; font-weight: 600; }
 .back:hover { color: var(--accent); }
 .reader > .status { margin-top: 24px; }
 .reader-heading { margin: 25px 0 30px; padding-bottom: 25px; border-bottom: 1px solid var(--border); }
 .reader-heading .tags { margin: 0 0 15px; }
-.reader-heading h1, .saved-page h1 {
+.reader-heading h1, .saved-page h1, .tutorials-page h1 {
   max-width: 900px;
   font-size: clamp(35px, 5.2vw, 60px);
   line-height: 1.09;
@@ -201,6 +201,16 @@ main:focus { outline: none; }
 .source-panel dt { color: var(--muted); }
 .source-panel dd { margin: 0; text-align: right; }
 .saved-page .muted { margin: 10px 0 24px; color: var(--muted); }
+.tutorials-intro > p { margin-top: 12px; color: var(--secondary); font-size: 16px; }
+.tutorial-group { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--border); }
+.tutorial-group h2 { font-size: 24px; font-weight: 620; letter-spacing: -.04em; }
+.tutorial-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 0; margin: 12px 0 0; list-style: none; }
+.tutorial-list li { padding: 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; }
+.tutorial-list h3 { margin: 4px 0 7px; font-size: 17px; letter-spacing: -.025em; }
+.tutorial-list h3 a { color: var(--accent); }
+.tutorial-list h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tutorial-list p { color: var(--secondary); font-size: 14px; }
+.tutorial-list .tutorial-provider { color: var(--muted); font-size: 12px; }
 .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 18px; margin-top: 55px; padding-block: 18px 25px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
 .footer > a { color: var(--text); font-weight: 650; }
 .footer span a { text-decoration: underline; text-underline-offset: 2px; }
@@ -237,15 +247,21 @@ main:focus { outline: none; }
   .abstract-preview { font-size: 13px; }
   .row-actions { flex-direction: column; gap: 1px; }
   .votes { min-width: 32px; min-height: 25px; justify-content: center; }
-  .reader, .saved-page { padding-top: 25px; }
+  .reader, .saved-page, .tutorials-page { padding-top: 25px; }
   .reader-grid { grid-template-columns: 1fr; }
   .source-panel { position: static; grid-row: 1; }
   .summary-prose { font-size: 17px; }
+  .tutorial-list { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 420px) {
+  .topbar-inner { grid-template-columns: 1fr auto; gap: 9px; padding-block: 8px; }
+  .topbar nav { grid-column: 1 / -1; grid-row: 2; gap: 18px; }
+  .theme-toggle { grid-column: 2; grid-row: 1; }
 }
 
 @media (max-width: 355px) {
   .shell { width: calc(100% - 26px); }
-  .topbar-inner, .topbar nav { gap: 8px; }
   .search input { font-size: 12px; }
   .search .search-submit svg { display: none; }
   .repo-dialog { padding: 16px; }

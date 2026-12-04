@@ -441,7 +441,7 @@ class Handler(SimpleHTTPRequestHandler):
         request = urlsplit(self.path)
         path = request.path
         if not path.startswith("/api/"):
-            if path == "/" or path == "/saved" or path.startswith("/paper/"):
+            if path in {"/", "/saved", "/tutorials", "/tutorials/"} or path.startswith("/paper/"):
                 self.path = "/index.html"
             elif path not in {"/app.js", "/style.css", "/icon.svg"}:
                 return self.send_error(404)
