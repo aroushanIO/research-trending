@@ -2,6 +2,8 @@ const icons = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
   moon: '<path d="M20.9 13.15A9 9 0 0 1 10.85 3.1 9 9 0 1 0 20.9 13.15Z"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
   arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
   external: '<path d="M7 17 17 7M7 7h10v10"/>',
   back: '<path d="M19 12H5m6 6-6-6 6-6"/>',
@@ -17,12 +19,18 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
 const date = (value, options = { month: 'short', day: 'numeric', year: 'numeric' }) =>
   value ? new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z')) : '';
 const compactDate = value => date(value, { month: 'short', day: 'numeric' });
-const paperPath = id => '/paper/' + encodeURIComponent(id);
+const staticMode = document.documentElement.dataset.mode === 'static';
+const basePath = new URL('.', import.meta.url).pathname;
+const savedPath = basePath + (staticMode ? '?view=saved' : 'saved');
+const paperPath = id => basePath + (staticMode ? '?paper=' : 'paper/') + encodeURIComponent(id);
 const arxivUrl = (id, type = 'abs') => 'https://arxiv.org/' + type + '/' + id.split('/').map(encodeURIComponent).join('/');
 const main = document.querySelector('#main');
 const periods = ['daily', 'weekly', 'monthly'];
 const topics = ['All topics', 'Robotics', 'Machine Learning', 'Computer Vision', 'Language Models', 'AI Agents'];
 const PAGE_SIZE = 12;
+const promptWords = new Set(('a an and are about based best can could find for from get give github good i ' +
+  'in is like me of on or open please project projects repo repos repositories repository search show source ' +
+  'the to tools top use want whats what would with that').split(' '));
 let period = 'weekly';
 let topic = topics[0];
 let search = '';
@@ -66,6 +74,28 @@ themeToggle.addEventListener('click', () => {
 updateThemeButton();
 
 async function api(path, signal) {
+  if (staticMode) {
+    const [resource, query] = path.split('?');
+    const params = new URLSearchParams(query);
+    const id = params.get('id');
+    const file = resource === 'feed'
+      ? 'feeds/' + params.get('period')
+      : 'papers/' + encodeURIComponent(id.replace('/', '~'));
+    const response = await fetch(basePath + 'data/' + file + '.json', { signal });
+    if (response.ok) {
+      const data = await response.json();
+      return resource === 'feed' ? data : data[resource];
+    }
+    const bookmark = saved.get(id);
+    if (response.status === 404 && bookmark) {
+      if (resource === 'paper') return bookmark;
+      const abstract = bookmark.abstract;
+      return { kind: 'abstract', paragraphs: [abstract], words: abstract.trim().split(/\s+/).length };
+    }
+    throw new Error(response.status === 404 && id
+      ? 'This paper is outside the current edition.'
+      : 'The published rankings are temporarily unavailable.');
+  }
   const response = await fetch('/api/' + path, { signal });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Something went wrong.');
@@ -124,7 +154,92 @@ function rows(papers, showRank) {
 }
 
 function feedUrl(nextPeriod = period) {
-  return nextPeriod === 'weekly' ? '/' : '/?period=' + nextPeriod;
+  return basePath + (nextPeriod === 'weekly' ? '' : '?period=' + nextPeriod);
+}
+
+async function findRepositories(prompt, signal) {
+  const words = prompt.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#]*(?:[-.][\p{L}\p{N}+#]+)*/gu) || [];
+  const keywords = [...new Set(words.filter(word => !promptWords.has(word)))].slice(0, 6);
+  if (!keywords.length) throw new Error('Enter a topic, language, or project name.');
+
+  async function searchRepositories(terms) {
+    const query = new URLSearchParams({
+      q: terms.join(' ') + ' in:name,description,readme fork:false archived:false',
+      per_page: '3',
+    });
+    const endpoint = staticMode
+      ? 'https://api.github.com/search/repositories?' + query
+      : '/api/repositories?' + new URLSearchParams({ keywords: terms.join(' ') });
+    const response = await fetch(endpoint, {
+      signal,
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (response.status === 403 || response.status === 429) {
+      throw new Error('GitHub search is temporarily rate limited. Try again shortly.');
+    }
+    if (!response.ok) throw new Error('GitHub search is temporarily unavailable. Try again.');
+    return (await response.json()).items.filter(repo => /^[\w.-]+\/[\w.-]+$/.test(repo.full_name));
+  }
+
+  const matches = await searchRepositories(keywords);
+  return matches.length || keywords.length < 3 ? matches : searchRepositories(keywords.slice(0, 2));
+}
+
+function wireRepositorySearch(input, signal) {
+  const button = document.querySelector('#repo-search-toggle');
+  const dialog = document.querySelector('#repo-search-dialog');
+  const form = dialog.querySelector('form');
+  const prompt = form.querySelector('input');
+  const output = dialog.querySelector('#repo-search-results');
+  let request;
+  let displayedPrompt;
+
+  async function load() {
+    const query = prompt.value.trim();
+    if (!query) return;
+    request?.abort();
+    request = new AbortController();
+    const localSignal = request.signal;
+    const lookupSignal = AbortSignal.any([localSignal, signal, AbortSignal.timeout(12000)]);
+    displayedPrompt = query;
+    output.setAttribute('aria-busy', 'true');
+    output.innerHTML = status('Searching GitHub…', 'Looking for public repositories.');
+    try {
+      const repositories = await findRepositories(query, lookupSignal);
+      if (localSignal.aborted || signal.aborted) return;
+      output.innerHTML = repositories.length ? `<ul class="repo-results">${repositories.map(repo => `
+        <li>
+          <a href="https://github.com/${repo.full_name}" target="_blank" rel="noopener">${escape(repo.full_name)} ${icon('external', 15)}</a>
+          ${repo.description ? `<p>${escape(repo.description)}</p>` : ''}
+          <span class="repo-stars">${icon('star', 14)} ${Number(repo.stargazers_count).toLocaleString()} stars</span>
+        </li>`).join('')}</ul>` : status('No repositories found', 'Try a shorter prompt or a more specific topic.');
+    } catch (error) {
+      if (localSignal.aborted || signal.aborted) return;
+      displayedPrompt = undefined;
+      output.innerHTML = status('Search unavailable', error.name === 'TimeoutError' || error instanceof TypeError
+        ? 'Could not reach GitHub. Try again.' : error.message);
+    } finally {
+      if (!localSignal.aborted && !signal.aborted) output.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  button.addEventListener('click', () => {
+    const query = input.value.trim();
+    prompt.value = query || prompt.value;
+    dialog.showModal();
+    if (query && (query !== displayedPrompt || output.getAttribute('aria-busy') === 'true')) load();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    load();
+  });
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    dialog.close();
+  });
+  dialog.querySelector('.repo-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => request?.abort());
 }
 
 async function renderFeed(signal) {
@@ -140,8 +255,21 @@ async function renderFeed(signal) {
           <input type="search" id="search" placeholder="Search papers, authors, or topics" aria-label="Search papers">
         </label>
         <button class="button primary search-submit" type="submit"><span>Find papers</span>${icon('arrow', 18)}</button>
+        <button class="repo-toggle" id="repo-search-toggle" type="button" aria-label="Find GitHub repositories" aria-haspopup="dialog" title="Find GitHub repositories">${icon('star', 20)}</button>
       </form>
     </section>
+    <dialog class="repo-dialog" id="repo-search-dialog" aria-labelledby="repo-search-heading">
+      <div class="repo-dialog-heading">
+        <h2 id="repo-search-heading">Find GitHub repositories</h2>
+        <button type="button" class="icon-button repo-close" aria-label="Close repository search">${icon('close')}</button>
+      </div>
+      <form class="repo-form">
+        <label for="repo-prompt">What are you looking for?</label>
+        <input id="repo-prompt" type="search" maxlength="200" placeholder="e.g. Robotics simulation in Python" required autofocus>
+        <button type="submit" class="button primary">Find repos ${icon('arrow', 16)}</button>
+      </form>
+      <div id="repo-search-results" aria-live="polite" aria-busy="false"></div>
+    </dialog>
     <section class="feed" aria-labelledby="feed-heading">
       <div class="feed-heading">
         <div><h2 id="feed-heading" tabindex="-1">Trending papers</h2><p id="range" class="range">Ranked by community upvotes</p></div>
@@ -156,6 +284,7 @@ async function renderFeed(signal) {
   const input = document.querySelector('#search');
   const count = document.querySelector('#count');
   input.value = search;
+  wireRepositorySearch(input, signal);
   let papers = [];
 
   function updateList() {
@@ -240,7 +369,8 @@ function renderSaved() {
   const container = document.querySelector('#saved-papers');
   const update = () => {
     container.innerHTML = saved.size ? rows([...saved.values()].reverse(), false)
-      : status('Your reading list is empty', 'Save any paper to find it here later.', '<a href="/" data-nav class="button secondary">Explore papers</a>');
+      : status('Your reading list is empty', 'Save any paper to find it here later.',
+        `<a href="${basePath}" data-nav class="button secondary">Explore papers</a>`);
   };
   container.addEventListener('click', event => {
     const button = event.target.closest('[data-bookmark]');
@@ -260,7 +390,8 @@ async function renderPaper(id, signal) {
   try {
     paper = await api('paper?id=' + encodeURIComponent(id), signal);
   } catch (error) {
-    if (!signal.aborted) main.innerHTML = `<div class="reader">${back}${status('Paper unavailable', error.message)}</div>`;
+    const original = `<a href="${arxivUrl(id)}" class="button secondary" target="_blank" rel="noopener">Read on arXiv ${icon('external', 17)}</a>`;
+    if (!signal.aborted) main.innerHTML = `<div class="reader">${back}${status('Paper unavailable', error.message, original)}</div>`;
     return;
   }
   if (signal.aborted) return;
@@ -323,8 +454,10 @@ function render() {
   routeController?.abort();
   routeController = new AbortController();
   const { signal } = routeController;
-  const isSaved = location.pathname === '/saved';
-  const isPaper = location.pathname.startsWith('/paper/');
+  const params = new URLSearchParams(location.search);
+  const isSaved = staticMode ? params.get('view') === 'saved' : location.pathname === savedPath;
+  const paperRoute = basePath + 'paper/';
+  const isPaper = staticMode ? params.has('paper') : location.pathname.startsWith(paperRoute);
   for (const [selector, active] of [['#explore-link', !isSaved && !isPaper], ['#saved-link', isSaved]]) {
     const link = document.querySelector(selector);
     if (active) link.setAttribute('aria-current', 'page');
@@ -332,7 +465,9 @@ function render() {
   }
   if (isPaper) {
     try {
-      renderPaper(decodeURIComponent(location.pathname.slice(7)), signal);
+      const id = staticMode ? params.get('paper') : decodeURIComponent(location.pathname.slice(paperRoute.length));
+      if (!/^(?:\d{4}\.\d{4,5}|[a-z][a-z.-]+\/\d{7})$/.test(id)) throw new Error('Invalid arXiv ID');
+      renderPaper(id, signal);
     } catch {
       main.innerHTML = status('Invalid paper link', 'Open a paper from the rankings.');
     }
@@ -341,5 +476,8 @@ function render() {
   } else {
     renderFeed(signal);
   }
+}
+for (const link of document.querySelectorAll('.topbar a[data-nav], .footer a[data-nav]')) {
+  link.href = link.id === 'saved-link' ? savedPath : basePath;
 }
 render();

@@ -1,0 +1,55 @@
+name: Publish GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '32 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PDF text extraction
+        run: |
+          if ! command -v pdftotext; then
+            sudo apt-get update
+            sudo apt-get install -y poppler-utils
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: paper-summaries-v1-${{ github.run_id }}
+          restore-keys: paper-summaries-v1-
+      - name: Build the static edition
+        run: python build_pages.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the static edition
+        id: deployment
+        uses: actions/deploy-pages@v4

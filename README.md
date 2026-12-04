@@ -18,3 +18,9 @@ Open [localhost:3000](http://localhost:3000). Set `PORT` to change the listening
 - The default summary selects approximately 500 words of excerpts from the paper. If there is insufficient accessible full text, the reader shows the author's abstract and labels it as such.
 - Set `OPENAI_API_KEY` to generate plain-English summaries on the server. The default is `gpt-4.1-mini`, configurable with `OPENAI_MODEL`. The app falls back to selected excerpts if generation fails.
 - Theme and saved papers are stored in the browser. Paper detail pages can be opened directly at `/paper/<arXiv ID>`.
+
+## GitHub Pages
+
+Enable GitHub Pages in **Settings → Pages** and choose **GitHub Actions** as the source. The **Publish GitHub Pages** workflow builds and deploys on pushes to `main`, on manual runs, and once a day. Each build fetches the current editions and prepares the summaries before publication. Saved papers from older editions retain their original arXiv links and author abstracts in the browser.
+
+To build locally, run `python build_pages.py`. Serve `dist/` with a static web server to preview the generated site. The hosted edition serves paper data from its own static files and requires no API key. GitHub Pages availability for a private repository depends on the GitHub plan.

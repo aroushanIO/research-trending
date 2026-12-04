@@ -40,6 +40,10 @@ class SourceError(Exception):
     pass
 
 
+class RepositoryRateLimit(SourceError):
+    pass
+
+
 def cached(key, seconds, load, *, serve_stale=False):
     with cache_lock:
         previous = cache.get(key)
@@ -417,6 +421,18 @@ def summarize(identifier):
     return result
 
 
+def read_repositories(keywords):
+    query = urlencode({"q": keywords + " in:name,description,readme fork:false archived:false", "per_page": 3})
+    try:
+        response = json.loads(fetch("https://api.github.com/search/repositories?" + query, timeout=9))
+    except SourceError as error:
+        if isinstance(error.__cause__, urllib.error.HTTPError) and error.__cause__.code in {403, 429}:
+            raise RepositoryRateLimit() from error
+        raise
+    return {"items": [{key: repo[key] for key in ("full_name", "description", "stargazers_count")}
+                      for repo in response["items"]]}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT / "static", **kwargs)
@@ -444,11 +460,18 @@ class Handler(SimpleHTTPRequestHandler):
                     data = cached(("paper", identifier), 3600, lambda: read_paper(identifier))
                 else:
                     data = cached(("summary", identifier), 300, lambda: summarize(identifier))
+            elif path == "/api/repositories":
+                keywords = parse_qs(request.query).get("keywords", [""])[0]
+                if not keywords or len(keywords) > 200 or not re.fullmatch(r"[\w.#+ -]+", keywords):
+                    return self.reply(400, {"error": "Enter a repository search prompt."})
+                data = read_repositories(keywords)
             else:
                 return self.reply(404, {"error": "This endpoint does not exist."})
             self.reply(200, data)
         except FileNotFoundError:
             self.reply(404, {"error": "This paper could not be found."})
+        except RepositoryRateLimit:
+            self.reply(429, {"error": "GitHub search is temporarily rate limited."})
         except (SourceError, ValueError):
             logging.warning("Upstream request failed for %s", path, exc_info=True)
             self.reply(502, {"error": "The paper source is temporarily unavailable. Please try again."})
