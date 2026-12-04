@@ -1,1 +1,20 @@
-# trendingPAPER
+# Trending Paper
+
+Explore daily, weekly, and monthly rankings for AI, machine learning, and robotics papers. Open a paper to read an approximately 500-word summary alongside links to the original arXiv entry and PDF.
+
+## Run locally
+
+Use Python 3.10 or later. Install Poppler's `pdftotext` for papers available only as PDFs. The app can read arXiv HTML without Poppler.
+
+```sh
+python app.py
+```
+
+Open [localhost:3000](http://localhost:3000). Set `PORT` to change the listening port. The application fetches public Hugging Face and arXiv data on demand, and keeps completed summaries in `.cache/` by default. Set `PAPER_CACHE_DIR` to use another writable directory.
+
+## Rankings and summaries
+
+- The daily view shows the latest available Hugging Face Papers edition. Weekly and monthly views use the current UTC calendar week and month. Each period ranks up to 100 papers by Hugging Face community upvotes. Topic filters use titles, abstracts, and available keywords.
+- The default summary selects approximately 500 words of excerpts from the paper. If there is insufficient accessible full text, the reader shows the author's abstract and labels it as such.
+- Set `OPENAI_API_KEY` to generate plain-English summaries on the server. The default is `gpt-4.1-mini`, configurable with `OPENAI_MODEL`. The app falls back to selected excerpts if generation fails.
+- Theme and saved papers are stored in the browser. Paper detail pages can be opened directly at `/paper/<arXiv ID>`.

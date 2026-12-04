@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Discover trending research in AI, machine learning, and robotics.">
+  <meta name="color-scheme" content="light dark">
+  <title>Trending Paper</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script>
+    try {
+      const theme = localStorage.getItem('trending-paper-theme');
+      if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+    } catch {}
+    document.documentElement.toggleAttribute('data-system-dark', matchMedia('(prefers-color-scheme: dark)').matches);
+  </script>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="wordmark" href="/" data-nav><img src="/icon.svg" alt="" width="32" height="32">Trending Paper</a>
+      <nav aria-label="Main navigation"><a href="/" data-nav id="explore-link">Explore</a><a href="/saved" data-nav id="saved-link">Saved</a></nav>
+      <button class="theme-toggle" type="button" aria-label="Switch color mode" id="theme-toggle"></button>
+    </div>
+  </header>
+  <main class="shell" id="main" tabindex="-1"></main>
+  <footer class="shell footer"><a href="/" data-nav>Trending Paper</a><span>Research discovery powered by <a href="https://huggingface.co/papers">Hugging Face Papers</a> and <a href="https://arxiv.org/">arXiv</a>.</span></footer>
+</body>
+</html>
